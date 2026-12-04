@@ -9,9 +9,9 @@ import { messages } from "@/lib/messages";
 import { useAuth } from "@/components/AuthProvider";
 
 const features = [
-  { id: "sn-step1", first: true, num: "Feature 01", title: "書いて、選んで、\nすぐに相談", body: "タイトルと内容を書いたら、ハッシュタグのようにカテゴリを選ぶだけ。答えてほしい先輩の文系・理系や部活も指定できます。", points: ["全国に出すか、学内だけにするかを選べる", "カテゴリは3つまで。匿名でも投稿できる"] },
-  { id: "sn-step2", first: false, num: "Feature 02", title: "いろいろな先輩から、\nいろいろな答え", body: "1つの相談に、文系の先輩も理系の先輩も答えられます。いちばん役に立った回答はベストアンサーに選べます。", points: ["「参考になった」で良い回答が上に", "回答が届いたらマイページで通知"] },
-  { id: "sn-step3", first: false, num: "Feature 03", title: "プロフィールで、\nどんな先輩かわかる", body: "学年、文系・理系、部活、学校、卒業生なら大学の何回生か。回答と一緒に表示されるので、自分に近い先輩の話を見つけやすくなります。", points: ["学校名・大学名は見せない設定もできる", "気になる先輩に直接相談できる"] },
+  { id: "sn-step1", detail: "ask", first: true, num: "Feature 01", title: "書いて、選んで、\nすぐに相談", body: "タイトルと内容を書いたら、ハッシュタグのようにカテゴリを選ぶだけ。答えてほしい先輩の文系・理系や部活も指定できます。", points: ["全国に出すか、学内だけにするかを選べる", "カテゴリは3つまで。匿名でも投稿できる"] },
+  { id: "sn-step2", detail: "answers", first: false, num: "Feature 02", title: "いろいろな先輩から、\nいろいろな答え", body: "1つの相談に、文系の先輩も理系の先輩も答えられます。いちばん役に立った回答はベストアンサーに選べます。", points: ["「参考になった」で良い回答が上に", "回答が届いたらマイページで通知"] },
+  { id: "sn-step3", detail: "profile", first: false, num: "Feature 03", title: "プロフィールで、\nどんな先輩かわかる", body: "学年、文系・理系、部活、学校、卒業生なら大学の何回生か。回答と一緒に表示されるので、自分に近い先輩の話を見つけやすくなります。", points: ["学校名・大学名は見せない設定もできる", "気になる先輩に直接相談できる"] },
 ] as const;
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
@@ -288,6 +288,11 @@ export function Scrolly() {
                     </li>
                   ))}
                 </ul>
+                <Link href={`/features/#${f.detail}`} aria-label={`${f.title.replace(/\n/g, "")}を詳しく見る`}
+                  className={buttonClass("soft", "group mt-1 self-start")}>
+                  詳しく見る
+                  <ArrowRight size={18} strokeWidth={1.75} aria-hidden="true" className="transition-transform duration-300 group-hover:translate-x-1" />
+                </Link>
               </div>
             </div>
           </section>

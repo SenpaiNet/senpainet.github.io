@@ -241,3 +241,10 @@ details[open] .faq-plus { transform: rotate(45deg); }
   .sn-glow { animation: none; }
   *, *::before, *::after { animation-delay: 0s !important; transition-delay: 0s !important; }
 }
+
+/* できること（Features）：新しい画像が右から重なるように滑り込む */
+.sn-feature-in { animation: sn-feature-in 650ms var(--ease-out) both; box-shadow: -24px 0 48px rgba(0, 40, 90, 0.12); }
+@keyframes sn-feature-in {
+  from { opacity: 0; transform: translateX(10%) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}

@@ -50,7 +50,7 @@ export function SiteHeader() {
   }
 
   const sections = [
-    { href: "/#features", label: m.features },
+    { href: "/features", label: m.features },
     { href: "/board", label: m.board },
     { href: "/#flow", label: m.flow },
     { href: "/#faq", label: m.faq },
