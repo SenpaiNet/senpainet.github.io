@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { onAuthStateChanged, type User } from "firebase/auth";
 import { collection, doc, getCountFromServer, getDoc, getDocs, onSnapshot, query, updateDoc, where } from "firebase/firestore";
 import { fb } from "@/lib/firebase/client";
-import { gradeOf } from "@/lib/profile";
+import { gradeOf, graduationSchoolYear, isGraduated } from "@/lib/profile";
 import { yearsOf } from "@/lib/schools";
 import type { QaProfile } from "@/lib/qa/types";
 
@@ -100,10 +100,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         async (snap) => {
           const p = snap.exists() ? (snap.data() as QaProfile) : null;
           // 学校の最終学年の年度が終わった在校生は卒業生にし、進路の入力をやり直してもらう
-          if (p && p.role === "student" && p.entryYear && gradeOf(p.entryYear) > yearsOf(p.schoolKind ?? "secondary")) {
+          // （卒業年月があればその月から。古いデータは入学年度と学校の年数から）
+          const finished = p?.graduationMonth
+            ? isGraduated(p.graduationMonth)
+            : Boolean(p?.entryYear && gradeOf(p.entryYear) > yearsOf(p.schoolKind ?? "secondary"));
+          if (p && p.role === "student" && finished) {
             await updateDoc(doc(f.db, "profiles", u.uid), {
               role: "alumni",
-              graduationYear: p.entryYear + yearsOf(p.schoolKind ?? "secondary") - 1,
+              graduationYear: p.graduationMonth
+                ? graduationSchoolYear(p.graduationMonth)
+                : (p.entryYear ?? 0) + yearsOf(p.schoolKind ?? "secondary") - 1,
               isProfileComplete: false,
               pathType: null,
               universityYear: null,

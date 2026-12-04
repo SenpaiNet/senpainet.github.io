@@ -134,6 +134,9 @@ describe("プロフィール", () => {
   });
   it("完成後は在校生⇔卒業生を変えられない。凍結の解除もできない", async () => {
     await assertFails(updateDoc(doc(db(users.asker), "profiles", "asker"), { role: "alumni" }));
+    // 卒業年月を一緒に直したときは切り替えられる（卒業年月から在校生・卒業生が決まるため）
+    await assertSucceeds(updateDoc(doc(db(users.asker), "profiles", "asker"), { role: "alumni", graduationMonth: "2020-03" }));
+    await assertFails(updateDoc(doc(db(users.asker), "profiles", "asker"), { graduationMonth: "2020-3" }));
     await seed(async (d) => updateDoc(doc(d, "profiles", "other"), { isSuspended: true }));
     await assertFails(updateDoc(doc(db(users.other), "profiles", "other"), { isSuspended: false }));
   });

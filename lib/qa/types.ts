@@ -11,6 +11,8 @@ export type QaProfile = {
   role: QaRole;
   entryYear: number | null;
   graduationYear: number | null;
+  /** 卒業（予定）年月 "2027-03"。在校生・卒業生の区別と学年はここから決める */
+  graduationMonth?: string | null;
   stream: Stream | null;
   clubType: ClubType | null;
   clubName: string | null;

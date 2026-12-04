@@ -238,6 +238,8 @@ service cloud.firestore {
         && (d.get('categories', []) is list && d.get('categories', []).size() <= 12)
         && strMax(d.get('schoolName', null), 80)
         && (d.get('schoolKind', null) == null || d.schoolKind in schoolKinds())
+        && (d.get('graduationMonth', null) == null
+            || (d.graduationMonth is string && d.graduationMonth.matches('^[0-9]{4}-(0[1-9]|1[0-2])$')))
         && (d.isProfileComplete == false || d.get('schoolId', null) is string);
     }
     match /profiles/{u} {
@@ -250,9 +252,11 @@ service cloud.firestore {
         || (signedIn() && u == me()
             && validProfile(request.resource.data)
             && request.resource.data.isSuspended == resource.data.isSuspended
-            // 在校生⇔卒業生の切り替えはプロフィール未完成の間だけ（卒業時はアプリが未完成に戻す）
+            // 在校生⇔卒業生の切り替えは、プロフィール未完成の間か、卒業年月を一緒に直したときだけ
+            // （卒業時はアプリが未完成に戻す）
             && (request.resource.data.role == resource.data.role
                 || resource.data.isProfileComplete != true
+                || request.resource.data.get('graduationMonth', null) != resource.data.get('graduationMonth', null)
                 || request.resource.data.isProfileComplete == false)
             && (request.resource.data.get('lastPostAt', null) == resource.data.get('lastPostAt', null)
                 || request.resource.data.lastPostAt == request.time));

@@ -10,7 +10,10 @@ import type { QaProfile, QaRole } from "@/lib/qa/types";
 import { saveProfile } from "@/lib/qa/writes";
 import { SchoolPicker, type PickedSchool } from "./SchoolPicker";
 import { gradeLabel, yearsOf } from "@/lib/schools";
-import { clubLabels, pathLabels, streamLabels, type ClubType, type PathType, type Stream } from "@/lib/profile";
+import {
+  clubLabels, graduationMonthFromYear, graduationSchoolYear, isGraduated, pathLabels, streamLabels,
+  type ClubType, type PathType, type Stream,
+} from "@/lib/profile";
 
 const schema = z.object({
   display_name: z.string().trim().min(1, "表示名を入力してください。").max(20, "表示名は20字までです。"),
@@ -18,6 +21,18 @@ const schema = z.object({
 });
 
 const univYearOptions = [1, 2, 3, 4, 5, 6, 7];
+const monthOptions = Array.from({ length: 12 }, (_, i) => i + 1);
+
+/** 今のプロフィールから、卒業（予定）年月の初期値を決める（古いデータは年度から3月卒業として求める） */
+function initialGraduation(profile: QaProfile | null): { year: number | ""; month: number } {
+  let m = profile?.graduationMonth ?? null;
+  if (!m && profile?.role === "alumni" && profile.graduationYear) m = graduationMonthFromYear(profile.graduationYear);
+  if (!m && profile?.role === "student" && profile.entryYear)
+    m = graduationMonthFromYear(profile.entryYear + yearsOf(profile.schoolKind) - 1);
+  if (!m) return { year: "", month: 3 };
+  const [y, mo] = m.split("-").map(Number);
+  return { year: y, month: mo };
+}
 
 export function OnboardingForm({
   uid,
@@ -38,10 +53,9 @@ export function OnboardingForm({
 }) {
   // 保存するとプロフィールが「完成」に変わるので、開いたときの状態で表示を決める
   const [editing] = useState(Boolean(profile?.isProfileComplete));
-  const [role, setRole] = useState<QaRole>(profile?.role === "alumni" ? "alumni" : "student");
   const [name, setName] = useState(profile?.displayName ?? "");
-  const [entry, setEntry] = useState(profile?.entryYear ?? schoolYear);
-  const [grad, setGrad] = useState(profile?.graduationYear ?? schoolYear - 1);
+  const [gYear, setGYear] = useState<number | "">(() => initialGraduation(profile).year);
+  const [gMonth, setGMonth] = useState(() => initialGraduation(profile).month);
   const [path, setPath] = useState<PathType>(profile?.pathType ?? "university");
   const [uyear, setUyear] = useState(profile?.universityYear ?? 1);
   const [univ, setUniv] = useState(privateUniversityName ?? profile?.universityName ?? "");
@@ -63,13 +77,18 @@ export function OnboardingForm({
   const [saving, setSaving] = useState(false);
   const [done, setDone] = useState(false);
 
-  const isStudent = role === "student";
+  // 卒業（予定）年月から、在校生か卒業生か・今の学年を決める
   // 学年の数え方・卒業までの年数は、学校の種類で決まる（高校は3年、中高一貫は6年など）
   const years = yearsOf(school?.kind);
-  const grade = schoolYear - entry + 1;
-  const entryYears = Array.from({ length: years }, (_, i) => schoolYear - i);
-  const gradYears = Array.from({ length: 5 }, (_, i) => schoolYear - 1 - i);
-  const oldestGrad = schoolYear - 6;
+  const gradMonth = gYear === "" ? null : `${gYear}-${String(gMonth).padStart(2, "0")}`;
+  const graduated = gradMonth !== null && isGraduated(gradMonth);
+  const role: QaRole = graduated ? "alumni" : "student";
+  const isStudent = !graduated;
+  const gradSchoolYear = gradMonth ? graduationSchoolYear(gradMonth) : null;
+  const entry = gradSchoolYear === null ? null : gradSchoolYear - years + 1;
+  const grade = entry === null ? null : schoolYear - entry + 1;
+  // 卒業予定は7年先まで、卒業済みは40年前まで
+  const gradYearOptions = Array.from({ length: 48 }, (_, i) => schoolYear + 7 - i);
 
   const steps = [
     { num: "01", label: "メール確認" },
@@ -93,8 +112,14 @@ export function OnboardingForm({
       document.getElementById("school-field")?.scrollIntoView({ behavior: "smooth", block: "center" });
       return;
     }
-    if (isStudent && (grade < 1 || grade > years)) {
-      setErrors({ entry: `入学した年度を選び直してください（この学校は${years}年制です）。` });
+    if (!gradMonth || gradSchoolYear === null || entry === null || grade === null) {
+      setErrors({ grad: "卒業（予定）の年と月を選んでください。" });
+      document.getElementById("grad-field")?.scrollIntoView({ behavior: "smooth", block: "center" });
+      return;
+    }
+    if (isStudent && grade < 1) {
+      setErrors({ grad: `卒業予定の年月を選び直してください（この学校は${years}年制です）。` });
+      document.getElementById("grad-field")?.scrollIntoView({ behavior: "smooth", block: "center" });
       return;
     }
     setErrors({});
@@ -120,10 +145,10 @@ export function OnboardingForm({
           schoolPublic,
           isProfileComplete: true,
           categories: isStudent ? [] : skills,
-          // 6年制のため、卒業生の入学年度は卒業年度の5年前
-          // 卒業生の入学年度は、卒業年度から学校の年数をさかのぼって求める
-          entryYear: isStudent ? entry : grad - years + 1,
-          graduationYear: isStudent ? null : grad,
+          // 入学年度は、卒業する学年度から学校の年数をさかのぼって求める（学年の表示に使う）
+          entryYear: entry,
+          graduationYear: isStudent ? null : gradSchoolYear,
+          graduationMonth: gradMonth,
           pathType: isStudent ? null : path,
           universityYear: !isStudent && (path === "university" || path === "grad_school") ? uyear : null,
           universityName,
@@ -176,31 +201,6 @@ export function OnboardingForm({
     <>
       {!editing && stepper}
       <form onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
-        {!editing && (
-          <fieldset className="flex flex-col gap-4 rounded-lg bg-surface p-6 shadow-card md:p-10">
-            <legend className="float-left font-heading text-[17px] font-bold">あなたは</legend>
-            <div className="clear-both grid gap-3 sm:grid-cols-2">
-              {([
-                ["student", "在校生", "中学生・高校生など。先輩に相談したい人"],
-                ["alumni", "卒業生", "卒業した大学生や社会人。後輩の相談に答えたい人"],
-              ] as const).map(([id, label, desc]) => (
-                <button
-                  key={id}
-                  type="button"
-                  aria-pressed={role === id}
-                  onClick={() => setRole(id)}
-                  className={`flex min-h-[96px] flex-col items-start gap-1 rounded-md border-2 px-6 py-5 text-left text-ink ${
-                    role === id ? "border-brand bg-brand-soft" : "border-line bg-surface"
-                  }`}
-                >
-                  <span className="font-heading text-[17px] font-bold">{label}</span>
-                  <span className="text-body-sm">{desc}</span>
-                </button>
-              ))}
-            </div>
-          </fieldset>
-        )}
-
         <div className={card}>
           <h2 className="text-[17px] leading-[26px]">基本の情報</h2>
 
@@ -213,7 +213,7 @@ export function OnboardingForm({
           </div>
 
           <div id="school-field" className="flex flex-col gap-2">
-            <span className={labelClass}>{isStudent ? "通っている学校" : "卒業した学校"}{requiredMark}</span>
+            <span className={labelClass}>高校（中高一貫校・高専なども選べます）{requiredMark}</span>
             <SchoolPicker uid={uid} value={school} onChange={(v) => { setSchool(v); setErrors((e) => ({ ...e, school: "" })); }} invalid={!!errors.school} />
             {errors.school && <p role="alert" className="text-body-sm text-accent-strong">{errors.school}</p>}
             <label className="flex min-h-[44px] cursor-pointer items-center gap-2 text-body-sm">
@@ -222,29 +222,41 @@ export function OnboardingForm({
             </label>
           </div>
 
-          {isStudent ? (
-            <div className="flex flex-wrap items-end gap-4">
-              <div className="flex flex-[1_1_220px] flex-col gap-2">
-                <label htmlFor="entry" className={labelClass}>入学した年度{requiredMark}</label>
-                <select id="entry" className={select} value={entry} onChange={(e) => setEntry(Number(e.target.value))}>
-                  {entryYears.map((y) => <option key={y} value={y}>{y}年度</option>)}
+          <div id="grad-field" className="flex flex-wrap items-end gap-4">
+            <fieldset className="flex flex-[1_1_260px] flex-col gap-2">
+              <legend className={`${labelClass} mb-2`}>卒業年月（これから卒業する人は予定の年月）{requiredMark}</legend>
+              <div className="flex gap-2">
+                <label htmlFor="grad-year" className="sr-only">卒業した年（予定）</label>
+                <select id="grad-year" className={`${select} flex-[3_1_0]`} value={gYear} aria-invalid={!!errors.grad}
+                  onChange={(e) => { setGYear(e.target.value === "" ? "" : Number(e.target.value)); setErrors((x) => ({ ...x, grad: "" })); }}>
+                  <option value="">年を選ぶ</option>
+                  {gradYearOptions.map((y) => <option key={y} value={y}>{y}年</option>)}
                 </select>
-                {errors.entry && <p role="alert" className="text-body-sm text-accent-strong">{errors.entry}</p>}
+                <label htmlFor="grad-month" className="sr-only">卒業した月（予定）</label>
+                <select id="grad-month" className={`${select} flex-[2_1_0]`} value={gMonth}
+                  onChange={(e) => { setGMonth(Number(e.target.value)); setErrors((x) => ({ ...x, grad: "" })); }}>
+                  {monthOptions.map((m) => <option key={m} value={m}>{m}月</option>)}
+                </select>
               </div>
-              <p className="flex min-h-[52px] flex-[1_1_220px] items-center gap-2 rounded-md bg-brand-soft px-4 text-label font-normal">
-                今は <strong className="font-heading text-[17px]">{grade >= 1 && grade <= years ? gradeLabel(school?.kind ?? "secondary", grade) : "—"}</strong>（4月1日に自動で進級）
-              </p>
-            </div>
-          ) : (
-            <>
-              <div className="grid gap-4 sm:grid-cols-3">
-                <div className="flex flex-col gap-2">
-                  <label htmlFor="grad" className={labelClass}>卒業した年度{requiredMark}</label>
-                  <select id="grad" className={select} value={grad} onChange={(e) => setGrad(Number(e.target.value))}>
-                    {gradYears.map((y) => <option key={y} value={y}>{y}年度</option>)}
-                    <option value={oldestGrad}>それより前</option>
-                  </select>
-                </div>
+              {errors.grad && <p role="alert" className="text-body-sm text-accent-strong">{errors.grad}</p>}
+            </fieldset>
+            <p aria-live="polite" className="flex min-h-[52px] flex-[1_1_220px] items-center gap-2 rounded-md bg-brand-soft px-4 text-label font-normal">
+              {gradMonth === null ? (
+                <span className="text-ink-muted">卒業年月を選ぶと、学年がわかります</span>
+              ) : graduated ? (
+                <>卒業生として登録します</>
+              ) : grade !== null && grade >= 1 && grade <= years ? (
+                <>今は <strong className="font-heading text-[17px]">{gradeLabel(school?.kind ?? "secondary", grade)}</strong>（4月1日に自動で進級）</>
+              ) : (
+                <span className="text-accent-strong">この学校（{years}年制）では、まだ入学前の年月です</span>
+              )}
+            </p>
+          </div>
+
+          {graduated && (
+            <div className="sn-fade flex flex-col gap-4 rounded-md border border-line p-4 md:p-6">
+              <h3 className="font-heading text-[17px] font-bold">卒業後の進路</h3>
+              <div className="grid gap-4 sm:grid-cols-2">
                 <div className="flex flex-col gap-2">
                   <label htmlFor="path" className={labelClass}>今の進路{requiredMark}</label>
                   <select id="path" className={select} value={path} onChange={(e) => setPath(e.target.value as PathType)}>
@@ -276,7 +288,7 @@ export function OnboardingForm({
                     placeholder="例：理工学部 情報工学科" />
                 </div>
               </div>
-            </>
+            </div>
           )}
 
           <fieldset className="flex flex-col gap-2.5">

@@ -80,3 +80,25 @@ export function formatDate(v: string | number | Date | { toDate(): Date } | null
   const d = typeof v === "object" && "toDate" in v ? v.toDate() : new Date(v);
   return d.toLocaleDateString("ja-JP", { timeZone: "Asia/Tokyo", month: "long", day: "numeric" });
 }
+
+/** 日本時間の今の年月（"2026-12" の形） */
+export function currentMonth(now = new Date()): string {
+  const jst = new Date(now.getTime() + 9 * 3600 * 1000);
+  return `${jst.getUTCFullYear()}-${String(jst.getUTCMonth() + 1).padStart(2, "0")}`;
+}
+
+/** 卒業年月（"2027-03"）から、卒業する学年度（4月始まり）。3月卒業なら前の年 */
+export function graduationSchoolYear(month: string): number {
+  const [y, m] = month.split("-").map(Number);
+  return m >= 4 ? y : y - 1;
+}
+
+/** 卒業年月を過ぎていれば（その月に入っていれば）卒業済み */
+export function isGraduated(month: string, now = new Date()): boolean {
+  return month <= currentMonth(now);
+}
+
+/** 卒業年月が無い古いプロフィール用：卒業年度から3月卒業として年月を作る */
+export function graduationMonthFromYear(schoolYear: number): string {
+  return `${schoolYear + 1}-03`;
+}
